@@ -1,487 +1,343 @@
-<template>
-    <div
-        class="custom-datepicker"
-        :class="{ active: showCalendar, 'light-theme': isLight }"
-        v-click-outside="close"
-    >
-        <div class="datepicker-trigger" @click="toggle">
-            <span>{{ displayDate }}</span>
-            <span class="calendar-icon-trigger"><i class="ri-calendar-2-line"></i></span>
-        </div>
-        <div class="calendar-popup" :class="{ 'drop-up': dropUp }" v-show="showCalendar">
-            <div class="calendar-header">
-                <button class="nav-btn" @click.stop="prevMonth">‹</button>
-                <span class="month-year">{{ currentMonthYear }}</span>
-                <button class="nav-btn" @click.stop="nextMonth">›</button>
-            </div>
-            <div class="calendar-weekdays">
-                <span v-for="day in weekdays" :key="day">{{ day }}</span>
-            </div>
-            <div class="calendar-days">
-                <button
-                    v-for="date in calendarDays"
-                    :key="date.key"
-                    class="day-btn"
-                    :class="{
-                        other: date.otherMonth,
-                        today: date.isToday,
-                        selected: date.isSelected,
-                        weekend: date.isWeekend,
-                    }"
-                    @click.stop="selectDate(date)"
-                >
-                    {{ date.day }}
-                </button>
-            </div>
-            <div class="calendar-footer">
-                <button class="today-btn" @click.stop="selectToday">
-                    Сегодня
-                </button>
-            </div>
-        </div>
-    </div>
-</template>
+<script setup>
+import { ref, computed, watch } from "vue";
+import vClickOutside from "../directives/clickOutside.js";
+import {
+  MONTHS_FULL,
+  WEEKDAYS_SHORT,
+  isoOf,
+  todayIso,
+  parseIso,
+  formatRu,
+} from "../utils/schedule.js";
 
-<script>
-import clickOutside from "../directives/clickOutside.js";
-import { useTheme } from "../composables/useTheme.js";
+const props = defineProps({
+  modelValue: { type: String, default: todayIso },
+});
+const emit = defineEmits(["update:modelValue"]);
 
-export default {
-    name: "CustomDatepicker",
-    directives: {
-        "click-outside": clickOutside,
-    },
-    props: {
-        modelValue: {
-            type: String,
-            default: () => {
-                const now = new Date();
-                const y = now.getFullYear();
-                const m = String(now.getMonth() + 1).padStart(2, "0");
-                const d = String(now.getDate()).padStart(2, "0");
-                return `${y}-${m}-${d}`;
-            },
-        },
-    },
-    emits: ["update:modelValue"],
-    setup() {
-        const { isLight } = useTheme();
-        return { isLight };
-    },
-    data() {
-        return {
-            showCalendar: false,
-            dropUp: false,
-            weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
-            months: [
-                "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-                "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-            ],
-        };
-    },
-    computed: {
-        currentCalendarDate() {
-            return this.parseDate(this.modelValue);
-        },
-        displayDate() {
-            const today = this.formatDateLocal(new Date());
+const open = ref(false);
+const up = ref(false);
+const alignRight = ref(false);
+const rootEl = ref(null);
+const triggerEl = ref(null);
 
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            const tomorrowStr = this.formatDateLocal(tomorrow);
+const view = ref({ y: 2026, m: 0 });
+const weekdayHeader = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
-            if (this.modelValue === today) return "Сегодня";
-            if (this.modelValue === tomorrowStr) return "Завтра";
+function syncView() {
+  const d = props.modelValue ? parseIso(props.modelValue) : new Date();
+  view.value = { y: d.getFullYear(), m: d.getMonth() };
+}
+syncView();
+watch(() => props.modelValue, syncView);
 
-            if (!this.modelValue) return "";
-            const [y, m, d] = this.modelValue.split("-");
-            return `${d}.${m}.${y}`;
-        },
-        currentMonthYear() {
-            const d = this.currentCalendarDate;
-            return `${this.months[d.getMonth()]} ${d.getFullYear()}`;
-        },
-        calendarDays() {
-            const currentDate = this.currentCalendarDate;
-            const year = currentDate.getFullYear();
-            const month = currentDate.getMonth();
+const label = computed(() => {
+  const t = todayIso();
+  const tm = isoOf(new Date(Date.now() + 864e5));
+  const ys = isoOf(new Date(Date.now() - 864e5));
+  if (props.modelValue === t) return "Сегодня";
+  if (props.modelValue === tm) return "Завтра";
+  if (props.modelValue === ys) return "Вчера";
+  return formatRu(props.modelValue);
+});
+const sub = computed(() => {
+  if (["Сегодня", "Завтра", "Вчера"].includes(label.value)) {
+    return formatRu(props.modelValue).slice(0, 5);
+  }
+  return WEEKDAYS_SHORT[parseIso(props.modelValue).getDay()];
+});
 
-            const firstDay = new Date(year, month, 1, 12, 0, 0);
-            const lastDay = new Date(year, month + 1, 0, 12, 0, 0);
-            const daysInMonth = lastDay.getDate();
+const title = computed(
+  () => `${MONTHS_FULL[view.value.m]} ${view.value.y}`,
+);
 
-            const startDayOfWeek = (firstDay.getDay() + 6) % 7;
+const cells = computed(() => {
+  const { y, m } = view.value;
+  const first = new Date(y, m, 1);
+  const offset = (first.getDay() + 6) % 7;
+  const t = todayIso();
+  const list = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - offset + i);
+    const iso = isoOf(d);
+    list.push({
+      iso,
+      day: d.getDate(),
+      other: d.getMonth() !== m,
+      today: iso === t,
+      selected: iso === props.modelValue,
+      weekend: d.getDay() === 0 || d.getDay() === 6,
+    });
+  }
+  return list;
+});
 
-            const days = [];
-            const selected = this.parseDate(this.modelValue);
+function measure() {
+  const rect = rootEl.value.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom;
+  const above = rect.top;
+  up.value = below < 350 && above > below;
+  alignRight.value = rect.left + 300 > window.innerWidth - 12;
+}
 
-            const prevMonthLastDay = new Date(year, month, 0, 12, 0, 0).getDate();
-            for (let i = startDayOfWeek - 1; i >= 0; i--) {
-                const day = prevMonthLastDay - i;
-                days.push({
-                    key: `prev-${day}`,
-                    day,
-                    otherMonth: true,
-                    isToday: false,
-                    isSelected: false,
-                    isWeekend: false,
-                    date: new Date(year, month - 1, day, 12, 0, 0),
-                });
-            }
-
-            const today = new Date();
-
-            for (let day = 1; day <= daysInMonth; day++) {
-                const date = new Date(year, month, day, 12, 0, 0);
-                const dayOfWeek = date.getDay();
-
-                const isToday = this.isSameDay(date, today);
-                const isSelected = this.isSameDay(date, selected);
-
-                days.push({
-                    key: `curr-${day}`,
-                    day,
-                    otherMonth: false,
-                    isToday,
-                    isSelected,
-                    isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
-                    date,
-                });
-            }
-
-            const remainingCells = 42 - days.length;
-            for (let day = 1; day <= remainingCells; day++) {
-                days.push({
-                    key: `next-${day}`,
-                    day,
-                    otherMonth: true,
-                    isToday: false,
-                    isSelected: false,
-                    isWeekend: false,
-                    date: new Date(year, month + 1, day, 12, 0, 0),
-                });
-            }
-
-            return days;
-        },
-    },
-    methods: {
-        parseDate(dateStr) {
-            if (!dateStr) return new Date();
-            const [y, m, d] = dateStr.split("-").map(Number);
-            return new Date(y, m - 1, d, 12, 0, 0);
-        },
-        formatDateLocal(date) {
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, "0");
-            const d = String(date.getDate()).padStart(2, "0");
-            return `${y}-${m}-${d}`;
-        },
-        isSameDay(d1, d2) {
-            return (
-                d1.getDate() === d2.getDate() &&
-                d1.getMonth() === d2.getMonth() &&
-                d1.getFullYear() === d2.getFullYear()
-            );
-        },
-        updateDirection() {
-            const el = this.$el;
-            if (!el) return;
-            const rect = el.getBoundingClientRect();
-            const POPUP_HEIGHT = 400; // примерная высота календаря
-            const GAP = 8;
-            const spaceBelow = window.innerHeight - rect.bottom;
-            const spaceAbove = rect.top;
-            this.dropUp = spaceBelow < POPUP_HEIGHT + GAP && spaceAbove > spaceBelow;
-        },
-        toggle() {
-            if (!this.showCalendar) this.updateDirection();
-            this.showCalendar = !this.showCalendar;
-        },
-        close() {
-            this.showCalendar = false;
-        },
-        prevMonth() {
-            const d = this.currentCalendarDate;
-            const newDate = new Date(d.getFullYear(), d.getMonth() - 1, 1, 12, 0, 0);
-            this.$emit("update:modelValue", this.formatDateLocal(newDate));
-        },
-        nextMonth() {
-            const d = this.currentCalendarDate;
-            const newDate = new Date(d.getFullYear(), d.getMonth() + 1, 1, 12, 0, 0);
-            this.$emit("update:modelValue", this.formatDateLocal(newDate));
-        },
-        selectDate(dateInfo) {
-            const d = dateInfo.date;
-            const fixedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0);
-            const dateStr = this.formatDateLocal(fixedDate);
-            this.$emit("update:modelValue", dateStr);
-            this.showCalendar = false;
-        },
-        selectToday() {
-            const now = new Date();
-            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
-            const todayStr = this.formatDateLocal(today);
-            this.$emit("update:modelValue", todayStr);
-            this.showCalendar = false;
-        },
-    },
-};
+function toggle() {
+  if (!open.value) {
+    syncView();
+    measure();
+  }
+  open.value = !open.value;
+}
+function close() {
+  open.value = false;
+}
+function shiftMonth(dir) {
+  const d = new Date(view.value.y, view.value.m + dir, 1);
+  view.value = { y: d.getFullYear(), m: d.getMonth() };
+}
+function select(cell) {
+  emit("update:modelValue", cell.iso);
+  open.value = false;
+  triggerEl.value?.focus();
+}
+function selectToday() {
+  emit("update:modelValue", todayIso());
+  open.value = false;
+  triggerEl.value?.focus();
+}
+function onKeydown(e) {
+  if (e.key === "Escape" && open.value) {
+    e.preventDefault();
+    close();
+    triggerEl.value?.focus();
+  }
+}
 </script>
 
+<template>
+  <div
+    ref="rootEl"
+    class="dp"
+    :class="{ open }"
+    v-click-outside="close"
+    @keydown="onKeydown"
+  >
+    <button
+      ref="triggerEl"
+      type="button"
+      class="dp-trigger"
+      :aria-expanded="open"
+      @click="toggle"
+    >
+      <span class="dp-value">
+        {{ label }}
+        <span class="dp-sub">{{ sub }}</span>
+      </span>
+      <i class="ri-calendar-2-line dp-icon" aria-hidden="true"></i>
+    </button>
+
+    <div v-show="open" class="dp-pop" :class="{ up, right: alignRight }">
+      <div class="dp-head">
+        <button type="button" class="dp-nav" aria-label="Предыдущий месяц" @click="shiftMonth(-1)">
+          <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+        </button>
+        <span class="dp-title">{{ title }}</span>
+        <button type="button" class="dp-nav" aria-label="Следующий месяц" @click="shiftMonth(1)">
+          <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="dp-weekdays">
+        <span v-for="w in weekdayHeader" :key="w">{{ w }}</span>
+      </div>
+      <div class="dp-grid">
+        <button
+          v-for="cell in cells"
+          :key="cell.iso"
+          type="button"
+          class="dp-cell"
+          :class="{
+            other: cell.other,
+            today: cell.today,
+            selected: cell.selected,
+            weekend: cell.weekend,
+          }"
+          @click="select(cell)"
+        >
+          {{ cell.day }}
+        </button>
+      </div>
+      <div class="dp-foot">
+        <button type="button" class="dp-today" @click="selectToday">
+          Сегодня
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
 <style scoped>
-.custom-datepicker {
-    position: relative;
+.dp {
+  position: relative;
 }
-
-.datepicker-trigger {
-    width: 100%;
-    padding: 12px 40px 12px 14px;
-    border-radius: 12px;
-    border: 2px solid transparent;
-    font-size: 0.95rem;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    user-select: none;
-
-    background: #0f172a;
-    color: #f1f5f9;
-    border-color: rgba(255, 255, 255, 0.1);
+.dp-trigger {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease;
 }
-
-.light-theme .datepicker-trigger {
-    background: #ffffff;
-    color: #1e293b;
-    border-color: #E6E6E6;
+.dp-trigger:hover {
+  border-color: var(--border-strong);
 }
-
-.datepicker-trigger:hover {
-    border-color: #21BADC;
+.dp.open .dp-trigger {
+  border-color: var(--accent);
 }
-
-.custom-datepicker.active .datepicker-trigger {
-    border-color: #0B6DAC;
-    box-shadow: 0 0 0 3px rgba(11, 109, 172, 0.15);
+.dp-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
-
-.calendar-icon-trigger {
-    font-size: 1rem;
+.dp-sub {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12.5px;
+  margin-left: 6px;
 }
-
-.calendar-popup {
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
-    width: 320px;
-    border-radius: 16px;
-    z-index: 9999;
-    animation: dropdownSlide 0.2s ease;
-    overflow: hidden;
-
-    background: #1e293b;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow:
-        0 20px 25px -5px rgba(0, 0, 0, 0.3),
-        0 10px 10px -5px rgba(0, 0, 0, 0.2);
+.dp-icon {
+  color: var(--muted);
+  font-size: 16px;
+  flex-shrink: 0;
 }
-
-.calendar-popup.drop-up {
-    top: auto;
-    bottom: calc(100% + 8px);
-    animation: dropdownSlideUp 0.2s ease;
+.dp-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  padding: 12px;
 }
-
-.light-theme .calendar-popup {
-    background: #ffffff;
-    border: 1px solid #E6E6E6;
-    box-shadow:
-        0 20px 25px -5px rgba(0, 0, 0, 0.15),
-        0 10px 10px -5px rgba(0, 0, 0, 0.1);
+.dp-pop.up {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
-
-.calendar-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+.dp-pop.right {
+  left: auto;
+  right: 0;
 }
-
-.light-theme .calendar-header {
-    border-bottom-color: #E6E6E6;
+.dp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
 }
-
-.nav-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 1.2rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-    color: #94a3b8;
+.dp-title {
+  font-size: 14px;
+  font-weight: 700;
 }
-
-.light-theme .nav-btn {
-    color: #64748b;
+.dp-nav {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  font-size: 18px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-
-.nav-btn:hover {
-    background: #0B6DAC;
-    color: white;
+.dp-nav:hover {
+  background: var(--surface-2);
+  color: var(--accent);
 }
-
-.month-year {
-    font-weight: 600;
-    font-size: 1rem;
-    color: #f1f5f9;
+.dp-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
 }
-
-.light-theme .month-year {
-    color: #1e293b;
+.dp-weekdays span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 4px 0;
 }
-
-.calendar-weekdays {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-    padding: 12px 16px 8px;
-    text-align: center;
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
 }
-
-.calendar-weekdays span {
-    font-size: 0.75rem;
-    font-weight: 600;
-    opacity: 0.6;
-    color: #94a3b8;
+.dp-cell {
+  height: 36px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease;
+  font-variant-numeric: tabular-nums;
 }
-
-.light-theme .calendar-weekdays span {
-    color: #64748b;
+.dp-cell:hover:not(.selected) {
+  background: var(--surface-2);
 }
-
-.calendar-days {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-    padding: 0 16px 16px;
+.dp-cell.other {
+  color: var(--muted);
+  opacity: 0.55;
 }
-
-.day-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 0.9rem;
-    font-family: inherit;
-    transition: all 0.15s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #f1f5f9;
+.dp-cell.weekend:not(.selected):not(.other) {
+  color: var(--muted);
 }
-
-.light-theme .day-btn {
-    color: #1e293b;
+.dp-cell.today {
+  border-color: var(--accent);
+  font-weight: 700;
 }
-
-.day-btn:hover:not(.other) {
-    background: #0B6DAC;
-    color: white;
+.dp-cell.selected {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
 }
-
-.day-btn.other {
-    opacity: 0.3;
-    cursor: default;
+.dp-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
-
-.day-btn.today {
-    border: 2px solid #0B6DAC;
-    font-weight: 600;
+.dp-today {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
 }
-
-.day-btn.selected {
-    background: linear-gradient(135deg, #0B6DAC, #21BADC);
-    color: white;
-    font-weight: 600;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-
-.day-btn.weekend:not(.selected) {
-    color: #ef4444;
-    opacity: 0.8;
-}
-
-.calendar-footer {
-    padding: 12px 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    display: flex;
-    justify-content: center;
-}
-
-.light-theme .calendar-footer {
-    border-top-color: #E6E6E6;
-}
-
-.today-btn {
-    padding: 8px 20px;
-    border-radius: 8px;
-    border: none;
-    background: #0B6DAC;
-    color: white;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.today-btn:hover {
-    background: #084E73;
-    transform: translateY(-1px);
-}
-
-@keyframes dropdownSlide {
-    from {
-        opacity: 0;
-        transform: translateY(-10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes dropdownSlideUp {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@media (max-width: 600px) {
-    .calendar-popup {
-        width: 280px;
-        left: 50%;
-        margin-left: -140px;
-    }
-
-    .day-btn {
-        width: 32px;
-        height: 32px;
-        font-size: 0.85rem;
-    }
+.dp-today:hover {
+  background: var(--surface-2);
 }
 </style>

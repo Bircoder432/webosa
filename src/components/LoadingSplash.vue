@@ -1,150 +1,77 @@
-<template>
-    <div class="splash-card" :class="{ 'light-theme': isLight }">
-        <div class="splash-icon"><i class="ri-loader-4-line"></i></div>
-        <p class="splash-text">{{ text }}</p>
-        <div class="skeleton-list">
-            <div
-                v-for="n in 4"
-                :key="n"
-                class="skeleton-row"
-                :style="{ animationDelay: `${(n - 1) * 0.15}s` }"
-            >
-                <div class="skeleton-circle"></div>
-                <div class="skeleton-lines">
-                    <div class="skeleton-line w40"></div>
-                    <div class="skeleton-line w90"></div>
-                    <div class="skeleton-line w60"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-</template>
-
-<script>
-import { useTheme } from "../composables/useTheme.js";
-
-export default {
-    name: "LoadingSplash",
-    props: {
-        text: {
-            type: String,
-            default: "Загружаем расписание...",
-        },
-    },
-    setup() {
-        const { isLight } = useTheme();
-        return { isLight };
-    },
-};
+<script setup>
+defineProps({
+  text: { type: String, default: "Загружаем расписание…" },
+});
 </script>
 
+<template>
+  <div class="splash">
+    <div class="splash-head">
+      <span class="spinner spinner-accent"></span>
+      <span>{{ text }}</span>
+    </div>
+    <div v-for="n in 3" :key="n" class="sk-row">
+      <div class="sk-badge"></div>
+      <div class="sk-lines">
+        <div class="sk-line w40"></div>
+        <div class="sk-line w70"></div>
+        <div class="sk-line w55"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
 <style scoped>
-.splash-card {
-    border-radius: 24px;
-    padding: 40px 28px;
-    margin-bottom: 24px;
-    text-align: center;
-    background: #1e293b;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-    animation: fadeIn 0.3s ease;
+.splash {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
 }
-
-.splash-card.light-theme {
-    background: #ffffff;
-    border-color: #e6e6e6;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+.splash-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 14px;
 }
-
-.splash-icon {
-    display: inline-block;
-    margin-bottom: 12px;
+.sk-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  animation: pulse 1.2s ease-in-out infinite;
 }
-
-.splash-icon i {
-    display: block;
-    font-size: 3rem;
-    color: #21badc;
-    animation: spin 1s linear infinite;
+.sk-row + .sk-row {
+  margin-top: 10px;
 }
-
-.splash-text {
-    margin: 0 0 28px;
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: #94a3b8;
+.sk-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  flex-shrink: 0;
 }
-
-.light-theme .splash-text {
-    color: #64748b;
+.sk-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
-
-.skeleton-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 560px;
-    margin: 0 auto;
+.sk-line {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
 }
-
-.skeleton-row {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    padding: 16px;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.04);
-    animation: pulse 1.2s ease-in-out infinite;
-}
-
-.light-theme .skeleton-row {
-    background: rgba(0, 0, 0, 0.03);
-}
-
-.skeleton-circle {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.08);
-    flex-shrink: 0;
-}
-
-.light-theme .skeleton-circle {
-    background: rgba(0, 0, 0, 0.06);
-}
-
-.skeleton-lines {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.skeleton-line {
-    height: 10px;
-    border-radius: 5px;
-    background: rgba(255, 255, 255, 0.08);
-}
-
-.light-theme .skeleton-line {
-    background: rgba(0, 0, 0, 0.06);
-}
-
 .w40 { width: 40%; }
-.w60 { width: 60%; }
-.w90 { width: 90%; }
-
+.w55 { width: 55%; }
+.w70 { width: 70%; }
 @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.45; }
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 </style>

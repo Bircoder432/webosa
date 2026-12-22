@@ -1,39 +1,33 @@
 import { ref, computed, readonly } from "vue";
 
-const isDark = ref(document.body.classList.contains("dark"));
+const isDark = ref(false);
 
-const applyTheme = (dark) => {
-    document.body.classList.remove("dark", "light");
-    document.body.classList.add(dark ? "dark" : "light");
+function apply(dark) {
+  isDark.value = dark;
+  document.body.classList.toggle("dark", dark);
+  document.body.classList.toggle("light", !dark);
+  try {
     localStorage.setItem("theme", dark ? "dark" : "light");
-};
+  } catch {}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", dark ? "#0B1720" : "#F5F8FA");
+}
 
-const syncFromDOM = () => {
-    isDark.value = document.body.classList.contains("dark");
-};
-
-const observer = new MutationObserver(syncFromDOM);
-observer.observe(document.body, {
-    attributes: true,
-    attributeFilter: ["class"],
-});
+export function initTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem("theme");
+  } catch {}
+  const prefers = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  apply(saved ? saved === "dark" : !!prefers);
+}
 
 export function useTheme() {
-    const isLight = computed(() => !isDark.value);
-
-    const setTheme = (dark) => {
-        isDark.value = !!dark;
-        applyTheme(!!dark);
-    };
-
-    const toggleTheme = () => {
-        setTheme(!isDark.value);
-    };
-
-    return {
-        isDark: readonly(isDark),
-        isLight,
-        toggleTheme,
-        setTheme,
-    };
+  const isLight = computed(() => !isDark.value);
+  return {
+    isDark: readonly(isDark),
+    isLight,
+    toggleTheme: () => apply(!isDark.value),
+    setTheme: (d) => apply(!!d),
+  };
 }

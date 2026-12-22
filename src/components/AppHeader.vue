@@ -1,58 +1,66 @@
+<script setup>
+import ThemeToggle from "./ThemeToggle.vue";
+</script>
+
 <template>
-    <header class="app-header">
-        <div class="logo">
-            <div class="logo-icon">
-                <img src="/favicon.svg" alt="Логотип" />
-            </div>
-            <h1>Расписание ТКПСТ</h1>
-        </div>
-    </header>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <router-link to="/" class="brand">
+        <img src="/favicon.svg" alt="" width="26" height="26" />
+        <span>Расписание <b>ТКПСТ</b></span>
+      </router-link>
+      <nav class="topbar-actions">
+        <slot />
+        <ThemeToggle />
+      </nav>
+    </div>
+  </header>
 </template>
 
 <style scoped>
-.app-header {
-    text-align: center;
-    margin-bottom: 40px;
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
-
-.logo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    margin-bottom: 8px;
+.topbar-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  height: 60px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-
-.logo-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16.5px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
-
-.logo-icon img {
-    width: 2.5rem;
-    height: 2.5rem;
-    object-fit: contain;
+.brand b {
+  color: var(--accent);
 }
-
-h1 {
-    font-size: 2rem;
-    font-weight: 700;
-    margin: 0;
-    background: linear-gradient(135deg, #0B6DAC, #21BADC);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-
 @media (max-width: 600px) {
-    h1 {
-        font-size: 1.5rem;
-    }
-
-    .logo-icon img {
-        width: 2rem;
-        height: 2rem;
-    }
+  .topbar-inner {
+    padding: 0 16px;
+    height: 56px;
+  }
+  .brand {
+    font-size: 15px;
+  }
 }
 </style>

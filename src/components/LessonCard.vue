@@ -1,245 +1,193 @@
-<template>
-    <div
-        class="lesson-card"
-        :class="{ 'light-theme': isLight, 'no-animation': disableAnimation, compact }"
-        :style="{ animationDelay: disableAnimation ? '0s' : `${index * 0.1}s` }"
-    >
-        <div v-if="!compact" class="lesson-number">
-            <span class="number" :class="{ 'is-kch': lesson.displayOrder === 'КЧ' }">
-                {{ lesson.displayOrder !== undefined ? lesson.displayOrder : lesson.order }}
-            </span>
-        </div>
+<script setup>
+import { computed } from "vue";
+import { isoOf } from "../utils/schedule.js";
 
-        <div class="lesson-content">
-            <div class="lesson-header">
-                <div class="time-badge">
-                    <span v-if="compact" class="compact-number" :class="{ 'is-kch': lesson.displayOrder === 'КЧ' }">
-                        {{ lesson.displayOrder !== undefined ? lesson.displayOrder : lesson.order }}
-                    </span>
-                    <span class="clock-icon"><i class="ri-time-line"></i></span>
-                    {{ lesson.startTime }} – {{ lesson.endTime }}
-                </div>
-            </div>
+const props = defineProps({
+  lesson: { type: Object, required: true },
+  compact: Boolean,
+  dateIso: { type: String, default: "" },
+  live: { type: Boolean, default: true },
+  now: { type: Date, default: null },
+  personIcon: { type: String, default: "ri-user-line" },
+});
 
-            <div class="subject">{{ lesson.title }}</div>
+const orderLabel = computed(
+  () => props.lesson.displayOrder ?? props.lesson.order,
+);
+const isKch = computed(() => orderLabel.value === "КЧ");
 
-            <div class="meta">
-                <div class="meta-item cabinet">
-                    <span class="meta-icon"><i class="ri-door-line"></i></span>
-                    <span>{{ lesson.cabinet }}</span>
-                </div>
-                <div class="meta-item teacher">
-                    <span class="meta-icon"><i class="ri-user-line"></i></span>
-                    <span>{{ lesson.teacher }}</span>
-                </div>
-            </div>
-        </div>
-    </div>
-</template>
-
-<script>
-export default {
-    name: "LessonCard",
-    props: {
-        lesson: { type: Object, required: true },
-        index: { type: Number, default: 0 },
-        disableAnimation: { type: Boolean, default: false },
-        compact: { type: Boolean, default: false },
-    },
-    data() {
-        return { isLight: document.body.classList.contains("light") };
-    },
-    mounted() {
-        this.themeObserver = new MutationObserver(() => {
-            this.isLight = document.body.classList.contains("light");
-        });
-        this.themeObserver.observe(document.body, {
-            attributes: true,
-            attributeFilter: ["class"],
-        });
-    },
-    beforeUnmount() {
-        if (this.themeObserver) this.themeObserver.disconnect();
-    },
-};
+const status = computed(() => {
+  if (!props.live || !props.now || !props.dateIso) return "";
+  if (isoOf(props.now) !== props.dateIso) return "";
+  const [sh, sm] = (props.lesson.startTime || "").split(":").map(Number);
+  const [eh, em] = (props.lesson.endTime || "").split(":").map(Number);
+  if ([sh, sm, eh, em].some(Number.isNaN)) return "";
+  const cur = props.now.getHours() * 60 + props.now.getMinutes();
+  const start = sh * 60 + sm;
+  const end = eh * 60 + em;
+  if (cur >= start && cur <= end) return "current";
+  if (cur > end) return "past";
+  return "";
+});
 </script>
 
+<template>
+  <article
+    class="lesson"
+    :class="{ compact, current: status === 'current', past: status === 'past' }"
+  >
+    <div class="l-time">
+      <span class="l-start">{{ lesson.startTime }}</span>
+      <span class="l-end">{{ lesson.endTime }}</span>
+    </div>
+    <div class="l-body">
+      <div class="l-title">{{ lesson.title }}</div>
+      <div class="l-meta">
+        <span class="l-meta-item">
+          <i class="ri-door-line" aria-hidden="true"></i>{{ lesson.cabinet || "—" }}
+        </span>
+        <span class="l-meta-item">
+          <i :class="personIcon" aria-hidden="true"></i>{{ lesson.teacher || "—" }}
+        </span>
+        <span v-if="status === 'current'" class="l-live">Сейчас</span>
+      </div>
+    </div>
+    <div class="l-order" :class="{ kch: isKch }">{{ orderLabel }}</div>
+  </article>
+</template>
+
 <style scoped>
-.lesson-card {
-    display: flex;
-    gap: 16px;
-    padding: 20px;
-    border-radius: 16px;
-    transition: all 0.3s ease;
-    animation: slideIn 0.5s ease forwards;
-    opacity: 0;
-    transform: translateY(20px);
-    background: #0f172a;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+.lesson {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 14px;
+  align-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  transition: border-color 0.12s ease;
 }
-
-.lesson-card.light-theme {
-    background: #f1f5f9;
-    border: 1px solid #e6e6e6;
+.lesson:hover {
+  border-color: var(--border-strong);
 }
-
-.lesson-card.no-animation {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+.lesson.current {
+  border-color: var(--accent);
 }
-
-.lesson-card:hover {
-    border-color: #0b6dac;
-    box-shadow: 0 10px 25px rgba(11, 109, 172, 0.15);
+.lesson.past {
+  opacity: 0.6;
 }
-
-.lesson-number {
-    flex-shrink: 0;
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(135deg, #0b6dac, #21badc);
-    color: white;
-    font-weight: 700;
-    font-size: 1.1rem;
-    box-shadow: 0 4px 15px rgba(11, 109, 172, 0.3);
+.l-time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
 }
-
-.number.is-kch {
-    font-size: 0.85em;
-    letter-spacing: 0.5px;
+.l-start {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
 }
-
-.lesson-content {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
+.l-end {
+  font-size: 12px;
+  color: var(--muted);
+}
+.l-body {
+  min-width: 0;
+}
+.l-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.l-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.l-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.l-meta-item i {
+  font-size: 14px;
+}
+.l-live {
+  display: inline-flex;
+  align-items: center;
+  background: var(--brand);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
+}
+.l-order {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+}
+.l-order.kch {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+.lesson.compact {
+  grid-template-columns: 44px 1fr auto;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.compact .l-start {
+  font-size: 13px;
+}
+.compact .l-end {
+  font-size: 11px;
+}
+.compact .l-title {
+  font-size: 13.5px;
+}
+.compact .l-meta {
+  font-size: 11.5px;
+  gap: 3px 10px;
+  margin-top: 3px;
+}
+.compact .l-meta-item i {
+  font-size: 12.5px;
+}
+.compact .l-order {
+  min-width: 22px;
+  height: 22px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+.compact .l-order.kch {
+  font-size: 8.5px;
+}
+.compact .l-live {
+  font-size: 9px;
+  padding: 1px 5px;
+}
+@media (max-width: 560px) {
+  .lesson:not(.compact) {
+    grid-template-columns: 44px 1fr auto;
     gap: 10px;
-    min-width: 0;
-}
-
-.lesson-header { display: flex; align-items: center; gap: 12px; }
-
-.time-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    background: rgba(11, 109, 172, 0.15);
-    color: #21badc;
-}
-
-.light-theme .time-badge {
-    background: rgba(11, 109, 172, 0.1);
-    color: #0b6dac;
-}
-
-.clock-icon { font-size: 0.9rem; }
-
-.compact-number { display: none; }
-
-.lesson-card.compact .compact-number.is-kch {
-    font-size: 0.75rem;
-    font-weight: 700;
-}
-
-.subject {
-    font-size: 1.15rem;
-    font-weight: 700;
-    line-height: 1.4;
-    color: #f1f5f9;
-    overflow-wrap: break-word;
-}
-
-.light-theme .subject { color: #1e293b; }
-
-.meta { display: flex; flex-wrap: wrap; gap: 12px; }
-
-.meta-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.9rem;
-    padding: 6px 12px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.05);
-    color: #94a3b8;
-    min-width: 0;
-}
-
-.meta-item span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.light-theme .meta-item {
-    background: rgba(0, 0, 0, 0.05);
-    color: #64748b;
-}
-
-.meta-icon { font-size: 1rem; flex-shrink: 0; }
-
-.lesson-card.compact {
-    padding: 10px 12px;
-    border-radius: 10px;
-    gap: 6px;
-}
-
-.lesson-card.compact .lesson-content { gap: 5px; }
-
-.lesson-card.compact .time-badge {
-    font-size: 0.72rem;
-    padding: 3px 8px;
-    border-radius: 6px;
-    gap: 5px;
-    width: fit-content;
-    max-width: 100%;
-}
-
-.lesson-card.compact .clock-icon { font-size: 0.75rem; }
-
-.lesson-card.compact .compact-number {
-    display: inline;
-    font-size: 0.85rem;
-    font-weight: 800;
-    line-height: 1;
-    flex-shrink: 0;
-}
-
-.lesson-card.compact .subject {
-    font-size: 0.9rem;
-    line-height: 1.3;
-}
-
-.lesson-card.compact .meta { gap: 5px; }
-
-.lesson-card.compact .meta-item {
-    font-size: 0.72rem;
-    padding: 3px 7px;
-    border-radius: 6px;
-    gap: 4px;
-}
-
-.lesson-card.compact .meta-icon { font-size: 0.8rem; }
-
-.lesson-card.compact:hover {
-    box-shadow: 0 4px 12px rgba(11, 109, 172, 0.15);
-}
-
-@keyframes slideIn {
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@media (max-width: 600px) {
-    .lesson-card { flex-direction: column; gap: 12px; }
-    .lesson-number { width: 40px; height: 40px; font-size: 1rem; }
+    padding: 12px;
+  }
 }
 </style>
