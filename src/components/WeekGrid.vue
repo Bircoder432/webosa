@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import WeekTable from "./WeekTable.vue";
 import LessonCard from "./LessonCard.vue";
+import TimelineGap from "./TimelineGap.vue";
 import ScheduleCard from "./ScheduleCard.vue";
 import EmptyState from "./EmptyState.vue";
 import { useExport } from "../composables/useExport.js";
@@ -26,6 +27,7 @@ const props = defineProps({
   hideExportBtn: Boolean,
   live: { type: Boolean, default: true },
 });
+
 const emit = defineEmits(["shift-week", "reset-week"]);
 
 const { isMobile } = useViewport();
@@ -38,6 +40,7 @@ const drawerDate = ref(null);
 const mobileIndex = ref(0);
 const exporting = ref(false);
 const closeBtn = ref(null);
+
 let lastFocused = null;
 let prevOverflow = "";
 let touchX = 0;
@@ -69,7 +72,7 @@ const rangeText = computed(() => {
   if (!props.weekSchedule.length) return "";
   const a = props.weekSchedule[0].formattedDate;
   const b = props.weekSchedule[props.weekSchedule.length - 1].formattedDate;
-  return `${a} – ${b}`;
+  return `${a} — ${b}`;
 });
 const drawerDay = computed(() =>
   props.weekSchedule.find((d) => d.date === drawerDate.value),
@@ -183,7 +186,6 @@ async function exportWeek() {
           {{ pluralize(total, "пара", "пары", "пар") }} за неделю
         </div>
       </div>
-
       <div class="wk-controls">
         <div class="wk-nav">
           <button
@@ -208,7 +210,6 @@ async function exportWeek() {
             <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
           </button>
         </div>
-
         <div v-if="!isMobile" class="wk-density" role="group" aria-label="Плотность таблицы">
           <button
             type="button"
@@ -227,7 +228,6 @@ async function exportWeek() {
             Компакт
           </button>
         </div>
-
         <button
           v-if="!hideExportBtn"
           class="btn-primary wk-export"
@@ -266,7 +266,6 @@ async function exportWeek() {
           <span class="dt-dot" :class="{ has: d.lessons.length > 0 }" aria-hidden="true"></span>
         </button>
       </div>
-
       <div
         class="agenda-day"
         @touchstart.passive="onTouchStart"
@@ -290,7 +289,6 @@ async function exportWeek() {
             </button>
           </div>
         </div>
-
         <div v-if="currentDay.error" class="agenda-empty error">
           <i class="ri-wifi-off-line" aria-hidden="true"></i>
           <span>Не удалось загрузить этот день</span>
@@ -309,13 +307,13 @@ async function exportWeek() {
               :now="now"
               :personIcon="personIcon"
             />
-            <div v-else class="gap" :class="item.kind">
-              <span class="gap-line"></span>
-              <span class="gap-label">
-                {{ item.kind === "window" ? "Окно" : "Перемена" }} · {{ item.minutes }} мин
-              </span>
-              <span class="gap-line"></span>
-            </div>
+            <TimelineGap
+              v-else
+              :item="item"
+              :dateIso="currentDay.date"
+              :live="live"
+              :now="now"
+            />
           </template>
         </div>
       </div>
@@ -484,7 +482,6 @@ async function exportWeek() {
   padding: 0 16px;
   font-size: 13.5px;
 }
-
 /* Мобильная лента */
 .day-tabs {
   display: grid;
@@ -590,7 +587,6 @@ async function exportWeek() {
   font-size: 12px;
   color: var(--muted);
 }
-
 /* Панель дня */
 .drawer-scrim {
   position: fixed;
@@ -635,7 +631,6 @@ async function exportWeek() {
 .drawer-leave-to {
   transform: translateX(100%);
 }
-
 @media (max-width: 600px) {
   .wk {
     padding: 14px;

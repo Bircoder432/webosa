@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import LessonCard from "./LessonCard.vue";
+import TimelineGap from "./TimelineGap.vue";
 import { useExport } from "../composables/useExport.js";
 import { useTheme } from "../composables/useTheme.js";
 import { useNow } from "../composables/useNow.js";
@@ -89,7 +90,6 @@ async function onExport() {
         </button>
       </div>
     </header>
-
     <div class="sch-list">
       <template v-for="(item, i) in timeline" :key="i">
         <LessonCard
@@ -100,13 +100,13 @@ async function onExport() {
           :now="now"
           :personIcon="personIcon"
         />
-        <div v-else class="gap" :class="item.kind">
-          <span class="gap-line"></span>
-          <span class="gap-label">
-            {{ item.kind === "window" ? "Окно" : "Перемена" }} · {{ item.minutes }} мин
-          </span>
-          <span class="gap-line"></span>
-        </div>
+        <TimelineGap
+          v-else
+          :item="item"
+          :dateIso="dateIso"
+          :live="live"
+          :now="now"
+        />
       </template>
     </div>
   </article>

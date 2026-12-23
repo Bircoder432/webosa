@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { isoOf } from "../utils/schedule.js";
+import { shortTime, timeProgress } from "../utils/schedule.js";
 
 const props = defineProps({
   lesson: { type: Object, required: true },
@@ -16,19 +16,20 @@ const orderLabel = computed(
 );
 const isKch = computed(() => orderLabel.value === "КЧ");
 
-const status = computed(() => {
-  if (!props.live || !props.now || !props.dateIso) return "";
-  if (isoOf(props.now) !== props.dateIso) return "";
-  const [sh, sm] = (props.lesson.startTime || "").split(":").map(Number);
-  const [eh, em] = (props.lesson.endTime || "").split(":").map(Number);
-  if ([sh, sm, eh, em].some(Number.isNaN)) return "";
-  const cur = props.now.getHours() * 60 + props.now.getMinutes();
-  const start = sh * 60 + sm;
-  const end = eh * 60 + em;
-  if (cur >= start && cur <= end) return "current";
-  if (cur > end) return "past";
-  return "";
-});
+const liveState = computed(() =>
+  props.live
+    ? timeProgress(
+        props.now,
+        props.dateIso,
+        props.lesson.startTime,
+        props.lesson.endTime,
+      )
+    : null,
+);
+const status = computed(() => liveState.value?.status ?? "");
+const pct = computed(() =>
+  liveState.value ? Math.round(liveState.value.progress * 1000) / 10 : 0,
+);
 </script>
 
 <template>
@@ -37,8 +38,8 @@ const status = computed(() => {
     :class="{ compact, current: status === 'current', past: status === 'past' }"
   >
     <div class="l-time">
-      <span class="l-start">{{ lesson.startTime }}</span>
-      <span class="l-end">{{ lesson.endTime }}</span>
+      <span class="l-start">{{ shortTime(lesson.startTime) }}</span>
+      <span class="l-end">{{ shortTime(lesson.endTime) }}</span>
     </div>
     <div class="l-body">
       <div class="l-title">{{ lesson.title }}</div>
@@ -50,14 +51,30 @@ const status = computed(() => {
           <i :class="personIcon" aria-hidden="true"></i>{{ lesson.teacher || "—" }}
         </span>
         <span v-if="status === 'current'" class="l-live">Сейчас</span>
+        <span v-if="status === 'current'" class="l-left">
+          осталось {{ liveState.remaining }} мин
+        </span>
       </div>
     </div>
     <div class="l-order" :class="{ kch: isKch }">{{ orderLabel }}</div>
+    <div
+      v-if="status === 'current'"
+      class="l-progress"
+      role="progressbar"
+      :aria-valuenow="pct"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-label="Прогресс пары"
+    >
+      <div class="l-progress-fill" :style="{ width: pct + '%' }"></div>
+    </div>
   </article>
 </template>
 
 <style scoped>
 .lesson {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 52px 1fr auto;
   gap: 14px;
@@ -105,6 +122,7 @@ const status = computed(() => {
 .l-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 14px;
   margin-top: 5px;
   color: var(--muted);
@@ -130,6 +148,13 @@ const status = computed(() => {
   border-radius: 6px;
   letter-spacing: 0.02em;
 }
+.l-left {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .l-order {
   min-width: 28px;
   height: 28px;
@@ -146,6 +171,19 @@ const status = computed(() => {
 .l-order.kch {
   font-size: 10px;
   letter-spacing: 0.03em;
+}
+.l-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--surface-2);
+}
+.l-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.5s linear;
 }
 .lesson.compact {
   grid-template-columns: 44px 1fr auto;
@@ -170,6 +208,9 @@ const status = computed(() => {
 .compact .l-meta-item i {
   font-size: 12.5px;
 }
+.compact .l-left {
+  font-size: 11px;
+}
 .compact .l-order {
   min-width: 22px;
   height: 22px;
@@ -182,6 +223,9 @@ const status = computed(() => {
 .compact .l-live {
   font-size: 9px;
   padding: 1px 5px;
+}
+.compact .l-progress {
+  height: 2px;
 }
 @media (max-width: 560px) {
   .lesson:not(.compact) {

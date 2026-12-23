@@ -4,6 +4,7 @@ import {
   buildWeekMatrix,
   parseIso,
   isoOf,
+  timeProgress,
   WEEKDAYS_SHORT,
   WEEKDAYS_FULL,
 } from "../utils/schedule.js";
@@ -15,13 +16,33 @@ const props = defineProps({
   live: { type: Boolean, default: true },
   now: { type: Date, default: null },
 });
-const emit = defineEmits(["open-day"]);
 
+const emit = defineEmits(["open-day"]);
 const scrollEl = ref(null);
+
 const matrix = computed(() => buildWeekMatrix(props.weekSchedule));
 const todayIso = computed(() =>
   props.live && props.now ? isoOf(props.now) : "",
 );
+
+/** Ключ «дата|индекс слота» → прогресс идущей прямо сейчас пары. */
+const liveCells = computed(() => {
+  const map = new Map();
+  if (!props.live || !props.now || props.exportMode) return map;
+  for (const day of matrix.value.days) {
+    day.cells.forEach((cell, si) => {
+      if (cell.type !== "lesson" && cell.type !== "kch") return;
+      const s = timeProgress(
+        props.now,
+        day.date,
+        cell.lesson.startTime,
+        cell.lesson.endTime,
+      );
+      if (s?.status === "current") map.set(`${day.date}|${si}`, s);
+    });
+  }
+  return map;
+});
 
 const gridStyle = computed(() => ({
   gridTemplateColumns: props.exportMode
@@ -59,7 +80,6 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
           <span>Пара</span>
           <span class="wt-corner-sub">время</span>
         </div>
-
         <button
           v-for="(day, di) in matrix.days"
           :key="'h' + day.date"
@@ -81,20 +101,21 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
             {{ day.error ? "сбой" : day.lessons.length }}
           </span>
         </button>
-
         <template v-for="(slot, si) in matrix.slots" :key="'s' + slot.order">
           <div class="wt-time" :style="{ gridColumn: 1, gridRow: si + 2 }">
             <span class="wt-order">{{ slot.order }}</span>
             <span class="wt-start">{{ slot.start }}</span>
             <span class="wt-end">{{ slot.end }}</span>
           </div>
-
           <template v-for="(day, di) in matrix.days" :key="day.date + slot.order">
             <button
               v-if="day.cells[si].type === 'lesson' || day.cells[si].type === 'kch'"
               type="button"
               class="wt-cell filled"
-              :class="[day.cells[si].type, { today: isToday(day.date) }]"
+              :class="[
+                day.cells[si].type,
+                { today: isToday(day.date), live: !!liveCells.get(day.date + '|' + si) },
+              ]"
               :style="{ gridColumn: di + 2, gridRow: si + 2 }"
               :disabled="exportMode"
               @click="emit('open-day', day.date)"
@@ -105,8 +126,17 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
               <span class="wt-title">{{ day.cells[si].lesson.title }}</span>
               <span class="wt-meta">{{ day.cells[si].lesson.cabinet || "—" }}</span>
               <span class="wt-meta">{{ day.cells[si].lesson.teacher || "—" }}</span>
+              <span
+                v-if="liveCells.get(day.date + '|' + si)"
+                class="wt-progress"
+                aria-hidden="true"
+              >
+                <span
+                  class="wt-progress-fill"
+                  :style="{ width: (liveCells.get(day.date + '|' + si).progress * 100).toFixed(1) + '%' }"
+                ></span>
+              </span>
             </button>
-
             <div
               v-else
               class="wt-cell"
@@ -125,7 +155,6 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
         </template>
       </div>
     </div>
-
   </div>
 </template>
 
@@ -265,6 +294,8 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
   color: var(--muted);
 }
 .wt-cell {
+  position: relative;
+  overflow: hidden;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -299,6 +330,22 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
 .wt-cell.kch {
   background: var(--accent-soft);
 }
+.wt-cell.live {
+  background: var(--accent-soft);
+}
+.wt-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+}
+.wt-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.5s linear;
+}
 .wt-num {
   align-self: flex-end;
   min-width: 20px;
@@ -315,7 +362,8 @@ watch(() => props.weekSchedule, () => nextTick(scrollToToday));
   font-weight: 700;
   margin-bottom: 2px;
 }
-.wt-cell.today .wt-num {
+.wt-cell.today .wt-num,
+.wt-cell.live .wt-num {
   background: var(--surface);
 }
 .wt-num.kch {
